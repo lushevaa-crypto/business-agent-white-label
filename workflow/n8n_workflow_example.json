@@ -1,0 +1,188 @@
+{
+  "name": "Business Agent - White-Label (MVP)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/analyze",
+        "responseMode": "onReceived"
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $json; return [{ json: body }];"
+      },
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        450,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const input = $json; const aov = Number(input.aov || 420); const cogs = Number(input.cogs || 280); const orders = Number(input.orders || 2500); const marketing = Number(input.marketing || 15000); const fixed = Number(input.fixed_costs || 100000); const revenue = aov * orders; const cogs_total = cogs * orders; const gross = revenue - cogs_total; const net = gross - marketing - fixed; const ltv = aov * 3; const breakeven = (aov - cogs) !== 0 ? (fixed / (aov - cogs)) : null; return [{ json: { revenue, cogs_total, gross, net, ltv, breakeven } }];"
+      },
+      "name": "Calc JS",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        650,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "temperature": 0.2,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a premium business consultant. Analyze provided metrics and produce executive summary, recommendations, and a 3/6/12 month roadmap."
+          },
+          {
+            "role": "user",
+            "content": "METRICS: {{$json}}\\nProduce JSON output with keys: executive_summary, recommendations, roadmap"
+          }
+        ]
+      },
+      "name": "OpenAI - Analysis",
+      "type": "n8n-nodes-base.openai",
+      "typeVersion": 1,
+      "position": [
+        850,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const metrics = $json; const analysis = $items('OpenAI - Analysis')[0].json; let html = `<h1>Business Diagnostic Report</h1>`; html += `<h2>Key metrics</h2><ul>`; for (const k of Object.keys(metrics)) { html += `<li>${k}: ${metrics[k]}</li>`; } html += `</ul>`; html += `<h2>Executive Summary</h2><p>${analysis.executive_summary || ''}</p>`; html += `<h2>Recommendations</h2><ol>`; if (analysis.recommendations) { analysis.recommendations.forEach(r => { html += `<li>${r}</li>`; }); } html += `</ol>`; return [{ json: { html }, binary: {} }];"
+      },
+      "name": "Build HTML",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1050,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "name": "HTML to PDF",
+      "type": "n8n-nodes-base.htmlPdf",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $json[\"chatId\"] || $json[\"telegramChatId\"] }}",
+        "text": "Report is ready. See PDF."
+      },
+      "name": "Telegram Send",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1450,
+        250
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Return Response",
+      "type": "n8n-nodes-base.webhookResponse",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        250
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Input": {
+      "main": [
+        [
+          {
+            "node": "Calc JS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calc JS": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Analysis": {
+      "main": [
+        [
+          {
+            "node": "Build HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML": {
+      "main": [
+        [
+          {
+            "node": "HTML to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML to PDF": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Return Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
